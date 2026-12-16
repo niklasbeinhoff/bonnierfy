@@ -1,7 +1,7 @@
 // Opens the locked files. Everything the page asks for under app/ lies encrypted
 // beside this file; with the key from the password page they are decrypted here,
-// in the visitor's own browser. Nothing is ever sent anywhere: an upload is
-// answered "no converter here" without leaving the computer.
+// in the visitor's own browser. Nothing is ever sent anywhere: the visitor's own
+// files are made into presentations by the page itself.
 const ROOT = new URL('./', self.location).pathname;
 const APP = `${ROOT}app/`;
 
@@ -43,10 +43,10 @@ async function answer(request, url) {
   try {
     const box = await unlock(page);
     if (!box) return page ? Response.redirect(ROOT, 302) : missing();
-    let name = url.pathname.startsWith(APP) ? decodeURIComponent(url.pathname.slice(APP.length)) : url.pathname.slice(1);
-    if (name === '' && !url.searchParams.has('deck')) return Response.redirect(`${APP}bonnierfy/`, 302);
+    let name = decodeURIComponent(url.pathname.slice(APP.length));
+    if (name === '' && !url.searchParams.has('deck') && !url.searchParams.has('lokal')) return Response.redirect(`${APP}bonnierfy/`, 302);
     if (name === '' || name.endsWith('/')) name += 'index.html';
-    const file = (url.searchParams.has('stor') && box.files[`${name}?stor`]) || box.files[name];
+    const file = box.files[name];
     if (!file) return missing();
     return new Response(await read(box.key, `f/${file.f}`, 'force-cache'), { headers: { 'content-type': file.t } });
   } catch {
@@ -57,8 +57,6 @@ async function answer(request, url) {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-  const api = url.pathname.startsWith('/api/');
-  if (!api && !url.pathname.startsWith(APP)) return;
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(APP)) return;
   event.respondWith(event.request.method === 'GET' ? answer(event.request, url) : missing());
 });
